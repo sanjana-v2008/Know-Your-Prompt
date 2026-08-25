@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>KnowYourPrompt</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<script>
+    function useExample(prompt) {
+        document.querySelector("textarea").value = prompt;
+    }
+    </script>
+
+<body>
+
+    <div class="container">
+
+        <nav>
+            <div class="logo">KnowYour<span>Prompt</span></div>
+            <div class="nav-tag">Know the impact before you prompt</div>
+        </nav>
+
+        <main class="home-content">
+
+            <h1>Know what you're asking</h1>
+        
+            <p>
+                Understand your prompt, choose the right AI (or no AI)
+                and reduce unnecessary computation.
+            </p>
+        
+            <form action="/analyze" method="POST">
+        
+                <textarea
+                    name="prompt"
+                    placeholder="Paste your prompt here..."
+                    required
+                ></textarea>
+        
+                <div class="prompt-examples">
+
+                    <div class="examples-label">
+                        Not sure where to start? Click a category below for a prompt.
+                    </div>
+                
+                    <div class="example-pills">
+                
+                        <button type="button"
+                                onclick="useExample('Write a Python function to find duplicate items in a list')">
+                            💻 Write code
+                        </button>
+                
+                        <button type="button"
+                                onclick="useExample('Give me 5 ideas for a school event')">
+                            💡 Brainstorm
+                        </button>
+                
+                        <button type="button"
+                                onclick="useExample('Calculate 284 × 37')">
+                            🧮 Calculate
+                        </button>
+                
+                        <button type="button"
+                                onclick="useExample('Compare these two paragraphs and identify the differences: Para 1- Smart home technology is changing how we manage our daily chores. Voice assistants can now turn off lights, lock doors, and play music with a simple command. Robotic vacuums clean the floors while we are at work, saving valuable time. Automated thermostats even learn our schedules to save energy and lower electricity bills. These modern devices make our home lives much more comfortable and efficient. Para 2- The Amazon Rainforest is one of the most biodiverse places on Earth. It is home to millions of unique insect, plant, and animal species. Huge trees form a thick canopy that blocks out most of the sunlight from reaching the forest floor. This massive ecosystem also produces a large percentage of the oxygen supply of the world. Protecting this vital landscape is crucial for the health of our global climate.')">
+                            🔎 Compare
+                        </button>
+
+
+                        <button type="button"
+                                onclick="useExample('Is Sanjana cool?')">
+                            😋 Fun 
+                        </button>
+                
+                    </div>
+                
+                </div>
+
+                <button type="submit">
+                    Know My Prompt →
+                </button>
+        
+            </form>
+        
+        </main>
+
+    </div>
+
+</body>

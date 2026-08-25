@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+
+    <title>KnowYourPrompt</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+
+</head>
+
+<body>
+
+<div class="container">
+
+    <nav>
+
+        <div class="logo">
+            KnowYour<span>Prompt</span>
+        </div>
+
+        <div class="nav-tag">
+            Know the impact before you prompt.
+        </div>
+
+    </nav>
+
+
+    <main class="results">
+
+
+        <!-- HEADER -->
+
+        <div class="results-header">
+
+            <div class="eyebrow">
+                Prompt analysis
+            </div>
+
+            <h1>
+                Your Prompt Report
+            </h1>
+
+            <p>
+                Here's what KnowYourPrompt found.
+            </p>
+
+        </div>
+
+
+        <!-- ORIGINAL PROMPT -->
+
+        <div class="original-prompt">
+
+            <h3>
+                Your prompt
+            </h3>
+
+            <p>
+                {{ prompt }}
+            </p>
+
+        </div>
+
+
+        <!-- MAIN RESULTS -->
+
+        <div class="result-grid">
+
+
+            <!-- AI NECESSITY -->
+
+            <div class="result-card">
+
+                <h3>
+                    🧠 AI necessity
+                </h3>
+
+                <div class="necessity-label">
+                    {{ analysis.ai_needed }}
+                </div>
+
+                <p>
+                    {{ analysis.summary }}
+                </p>
+
+            </div>
+
+
+            <!-- PROMPT QUALITY -->
+
+            <div class="result-card">
+
+                <h3>
+                    📊 Prompt quality
+                </h3>
+            
+                {% if analysis.score is none %}
+            
+                    <div class="score-number">
+                        <strong>N/A</strong>
+                    </div>
+            
+                    <p>
+                        There's no task or question to evaluate.
+                    </p>
+            
+                {% else %}
+            
+                    <div class="score-number">
+            
+                        <strong>
+                            {{ analysis.score }}
+                        </strong>
+            
+                        <span>
+                            / 100
+                        </span>
+            
+                    </div>
+            
+                    <div class="score-bar">
+            
+                        <div
+                            class="score-fill"
+                            style="width: {{ analysis.score }}%;">
+                        </div>
+            
+                    </div>
+            
+                    <p>
+            
+                        {% if analysis.score >= 80 %}
+            
+                            Strong prompt. Nice work.
+            
+                        {% elif analysis.score >= 50 %}
+            
+                            Pretty good, but there's room to improve.
+            
+                        {% else %}
+            
+                            This prompt could use some work.
+            
+                        {% endif %}
+            
+                    </p>
+            
+                {% endif %}
+            
+            </div>
+
+              <!-- WHAT WE NOTICED -->
+
+              <section class="report-section noticed-section">
+
+                <div class="section-heading">
+                    <span class="section-icon">⚠️</span>
+                    <h3>What we noticed</h3>
+                </div>
+    
+                {% if analysis.issues %}
+    
+                    <ul class="issue-list">
+    
+                        {% for issue in analysis.issues %}
+    
+                            <li>
+                                {{ issue }}
+                            </li>
+    
+                        {% endfor %}
+    
+                    </ul>
+    
+                {% else %}
+    
+                    <p class="section-description">
+                        No major issues detected.
+                    </p>
+    
+                {% endif %}
+    
+            </section>
+    
+    
+            <!-- BETTER TOOL -->
+    
+            <section class="report-section tool-section">
+    
+                <div class="section-heading">
+                    <span class="section-icon">🛠️</span>
+                    <h3>Better tool</h3>
+                </div>
+    
+                <div class="tool-name">
+                    {{ analysis.better_tool.name }}
+                </div>
+    
+                <p class="section-description">
+                    {{ analysis.better_tool.reason }}
+                </p>
+    
+            </section>
+    
+    
+            <!-- IMPROVED PROMPT -->
+    
+            <section class="report-section improve-section">
+    
+                <div class="section-heading">
+                    <span class="section-icon">✦</span>
+                    <h3>Make it better</h3>
+                </div>
+    
+                <div class="improved-prompt">
+                    {{ analysis.improved_prompt }}
+                </div>
+    
+            </section>
+    
+    
+            <!-- ENVIRONMENTAL IMPACT -->
+    
+            <section class="report-section environmental-section">
+    
+                <div class="detail-card environmental-card">
+
+                    <h3>🌱 Computation Impact</h3>
+                
+                    <div class="impact-level">
+                        {{ analysis.environmental_level }}
+                    </div>
+                
+                    <div class="impact-stats">
+                
+                        <div>
+                            <strong>{{ analysis.estimated_energy }}</strong>
+                            <span>Wh energy</span>
+                        </div>
+                
+                        <div>
+                            <strong>{{ analysis.estimated_carbon }}</strong>
+                            <span>g CO₂e</span>
+                        </div>
+                
+                        <div>
+                            <strong>{{ analysis.estimated_water }}</strong>
+                            <span>mL water</span>
+                        </div>
+                
+                    </div>
+                
+                    <p class="impact-note">
+                        {{ analysis.environmental_message }}
+                    </p>
+                
+                    <small class="research-note">
+                        Estimates are based on published AI inference measurements.
+                        Actual impact varies by model, hardware, data center and
+                        electricity mix.
+                    </small>
+                
+                </div>
+    
+            </section>
+    
+    
+            <!-- LOWER IMPACT -->
+    
+            <section class="report-section lower-impact-section">
+    
+                <div class="section-heading">
+                    <span class="section-icon">♻</span>
+                    <h3>Lower-impact approach</h3>
+                </div>
+    
+                <p class="section-description">
+                    {{ analysis.lower_impact_option }}
+                </p>
+    
+            </section>
+
+
+        <!-- BACK -->
+
+        <div style="text-align: center;">
+
+        </br> <a
+                href="/"
+                class="analyze-another"  style="text-decoration: underline;" > 
+
+                ← Analyze another prompt
+
+             </a>
+
+        </div>
+
+
+    </main>
+
+</div>
+
+</body>
+
+</html>
