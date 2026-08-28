@@ -1297,10 +1297,14 @@ textarea::placeholder {
 @media (max-width: 700px) {
 
     .prompt-journey {
-        width: 100%;
-        margin-top: 55px;
-        padding-top: 30px;
-    }
+    width: min(850px, 90vw);
+    margin: 70px auto 20px;
+    padding: 34px 0 10px;
+    border-top: 1px solid var(--border);
+
+    position: relative;
+    left: -100px;
+}
 
     .journey-header {
         margin-bottom: 28px;
