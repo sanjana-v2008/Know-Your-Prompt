@@ -8,36 +8,19 @@ app = Flask(__name__)
 
 load_dotenv()
 
-client = OpenAI(
-    api_key=os.getenv("OPENROUTER_API_KEY"),
-    base_url="https://openrouter.ai/api/v1",
-    timeout=20.0,
-    max_retries=0
-)
+api_key = os.getenv("OPENROUTER_API_KEY")
+
+client = None
+if api_key:
+    client = OpenAI(
+        api_key=api_key,
+        base_url="https://openrouter.ai/api/v1",
+        timeout=20.0,
+        max_retries=0,
+    )
 
 
-@app.route("/")
-def home():
-    return render_template("index.html")
-
-
-@app.route("/analyze", methods=["POST"])
-def analyze():
-
-    prompt = request.form.get("prompt", "").strip()
-
-    if not prompt:
-        return render_template(
-            "index.html",
-            error="Please enter a prompt."
-        )
- try:
-    response = client.chat.completions.create(
-        model="openrouter/free",
-        messages=[
-            {
-                "role": "system",
-                "content": """
+SYSTEM_PROMPT = """
 You are the analysis engine for KnowYourPrompt.
 
 Your job is NOT to answer the user's prompt.
@@ -235,7 +218,7 @@ For factual questions:
 - Reference website
 - Dictionary
 - Official documentation
-- Diiferent web applications
+- Different web applications
 
 For calculations:
 - Calculator
@@ -257,7 +240,7 @@ Do not recommend generative AI simply because you are an AI. Distinguish between
 
 If generative AI is genuinely the only best tool for the task, it is valid to recommend "Generative AI".
 
-The recommendation should consider whether a simpler, more specialized tool can accomplish the task more reliably or efficiently.
+The recommendation should consider whether a simpler, more specialized tool can accomplish the same goal more reliably or efficiently.
 
 Do not answer the user's original prompt.
 
@@ -318,31 +301,67 @@ Use EXACTLY these keys:
 
 Do not add, remove, rename, abbreviate, or change any keys.
 """
-            },
-            {
-                "role": "user",
-                "content": prompt
-            }
-        ]
-    )
-except APITimeoutError:
-    return render_template(
-        "index.html",
-        error="The AI service took too long to respond. Please try again."
-    ), 504
 
-except APIConnectionError:
-    return render_template(
-        "index.html",
-        error="Couldn't connect to the AI service. Please try again."
-    ), 503
 
-except APIStatusError:
-    return render_template(
-        "index.html",
-        error="The AI service is temporarily unavailable. Please try again."
-    ), 502
-    answer = response.choices[0].message.content.strip()
+@app.route("/")
+def home():
+    return render_template("index.html")
+
+
+@app.route("/analyze", methods=["POST"])
+def analyze():
+    prompt = request.form.get("prompt", "").strip()
+
+    if not prompt:
+        return render_template(
+            "index.html",
+            error="Please enter a prompt.",
+        )
+
+    if client is None:
+        return render_template(
+            "index.html",
+            error="The AI service is not configured. Please try again later.",
+        ), 500
+
+    try:
+        response = client.chat.completions.create(
+            model="openrouter/free",
+            messages=[
+                {
+                    "role": "system",
+                    "content": SYSTEM_PROMPT,
+                },
+                {
+                    "role": "user",
+                    "content": prompt,
+                },
+            ],
+        )
+
+    except APITimeoutError:
+        app.logger.exception("OpenRouter request timed out.")
+        return render_template(
+            "index.html",
+            error="The AI service took too long to respond. Please try again.",
+        ), 504
+
+    except APIConnectionError:
+        app.logger.exception("Could not connect to OpenRouter.")
+        return render_template(
+            "index.html",
+            error="Couldn't connect to the AI service. Please try again.",
+        ), 503
+
+    except APIStatusError:
+        app.logger.exception("OpenRouter returned an API error.")
+        return render_template(
+            "index.html",
+            error="The AI service is temporarily unavailable. Please try again.",
+        ), 502
+
+    answer = response.choices[0].message.content or ""
+    answer = answer.strip()
 
     # ---------------------------------------------------------
     # SAFELY PARSE JSON
@@ -352,20 +371,29 @@ except APIStatusError:
         analysis = json.loads(answer)
 
     except json.JSONDecodeError:
+        cleaned_answer = answer
 
-        if "```" in answer:
-            answer = answer.replace("```json", "")
-            answer = answer.replace("```", "")
-            answer = answer.strip()
+        if cleaned_answer.startswith("```"):
+            cleaned_answer = cleaned_answer.replace("```json", "", 1)
+            cleaned_answer = cleaned_answer.replace("```", "")
+            cleaned_answer = cleaned_answer.strip()
 
         try:
-            analysis = json.loads(answer)
+            analysis = json.loads(cleaned_answer)
 
         except json.JSONDecodeError:
-            return (
-                "The AI returned an invalid analysis format. "
-                "Please try again."
-            )
+            app.logger.error("OpenRouter returned invalid JSON: %s", answer[:500])
+            return render_template(
+                "index.html",
+                error="The AI returned an invalid analysis format. Please try again.",
+            ), 502
+
+    if not isinstance(analysis, dict):
+        app.logger.error("OpenRouter response was not a JSON object.")
+        return render_template(
+            "index.html",
+            error="The AI returned an unexpected analysis format. Please try again.",
+        ), 502
 
     # ---------------------------------------------------------
     # ENVIRONMENTAL IMPACT ESTIMATE
@@ -376,77 +404,75 @@ except APIStatusError:
     output = analysis.get("expected_output", 1)
     input_size = analysis.get("input_size", 1)
 
-    workload_score = (
-        complexity
-        + reasoning
-        + output
-        + input_size
-    )
+    # Keep workload inputs within the intended 1–5 scale.
+    def bounded_score(value):
+        try:
+            return max(1, min(5, int(value)))
+        except (TypeError, ValueError):
+            return 1
 
-    if analysis["ai_needed"] == "N/A":
+    complexity = bounded_score(complexity)
+    reasoning = bounded_score(reasoning)
+    output = bounded_score(output)
+    input_size = bounded_score(input_size)
 
+    workload_score = complexity + reasoning + output + input_size
+
+    if analysis.get("ai_needed") == "N/A":
         environmental_level = "N/A"
         estimated_energy = 0.0
         environmental_message = (
-        "This input is a statement rather than a task, "
-        "so there is no AI workload to evaluate."
-    )
-    
-    elif analysis["ai_needed"] == "No":
+            "This input is a statement rather than a task, "
+            "so there is no AI workload to evaluate."
+        )
 
+    elif analysis.get("ai_needed") == "No":
         environmental_level = "Very Low"
         estimated_energy = 0.05
         environmental_message = (
-        "This task does not require generative AI, "
-        "so a simpler method would use much less computation."
-    )
+            "This task does not require generative AI, "
+            "so a simpler method would use much less computation."
+        )
 
     elif workload_score <= 6:
-
         environmental_level = "Very Low"
         estimated_energy = 0.16
         environmental_message = (
-        "This is a relatively small AI workload with limited "
-        "input, reasoning, and output requirements."
-    )
-
+            "This is a relatively small AI workload with limited "
+            "input, reasoning, and output requirements."
+        )
 
     elif workload_score <= 9:
-
         environmental_level = "Low"
         estimated_energy = 0.31
         environmental_message = (
-        "This task involves a relatively light amount of AI "
-        "computation."
-    )
+            "This task involves a relatively light amount of AI "
+            "computation."
+        )
 
     elif workload_score <= 12:
-
         environmental_level = "Moderate"
         estimated_energy = 0.60
         environmental_message = (
-        "This task involves a moderate amount of AI computation "
-        "based on its complexity and expected output."
-    )
-
+            "This task involves a moderate amount of AI computation "
+            "based on its complexity and expected output."
+        )
 
     elif workload_score <= 16:
-
         environmental_level = "High"
         estimated_energy = 2.15
         environmental_message = (
-        "This task may require substantially more AI computation "
-        "because of its complexity, reasoning, or expected output."
-    )
+            "This task may require substantially more AI computation "
+            "because of its complexity, reasoning, or expected output."
+        )
 
     else:
-
         environmental_level = "Very High"
         estimated_energy = 5.00
         environmental_message = (
-        "This task represents a relatively intensive AI workload "
-        "with high complexity, reasoning, input, or output demands."
-    )
+            "This task represents a relatively intensive AI workload "
+            "with high complexity, reasoning, input, or output demands."
+        )
 
     # ---------------------------------------------------------
     # CARBON + WATER ESTIMATES
@@ -463,26 +489,10 @@ except APIStatusError:
     # ---------------------------------------------------------
 
     analysis["environmental_level"] = environmental_level
-
-    analysis["estimated_energy"] = round(
-        estimated_energy,
-        2
-    )
-
-    analysis["estimated_carbon"] = round(
-        estimated_carbon,
-        2
-    )
-
-    analysis["estimated_water"] = round(
-        estimated_water,
-        2
-    )
-
-    analysis["environmental_message"] = (
-        "This is an indicative estimate of the computational "
-        "workload associated with this type of request."
-    )
+    analysis["estimated_energy"] = round(estimated_energy, 2)
+    analysis["estimated_carbon"] = round(estimated_carbon, 2)
+    analysis["estimated_water"] = round(estimated_water, 2)
+    analysis["environmental_message"] = environmental_message
 
     # ---------------------------------------------------------
     # RENDER RESULT PAGE
@@ -491,11 +501,9 @@ except APIStatusError:
     return render_template(
         "result.html",
         prompt=prompt,
-        analysis=analysis
+        analysis=analysis,
     )
 
 
 if __name__ == "__main__":
     app.run(debug=True)
-
-
