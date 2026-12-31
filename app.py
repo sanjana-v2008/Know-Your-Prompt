@@ -31,7 +31,7 @@ def analyze():
             "index.html",
             error="Please enter a prompt."
         )
-try:
+ try:
     response = client.chat.completions.create(
         model="openrouter/free",
         messages=[
