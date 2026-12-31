@@ -31,7 +31,7 @@ def analyze():
             "index.html",
             error="Please enter a prompt."
         )
-
+try:
     response = client.chat.completions.create(
         model="openrouter/free",
         messages=[
@@ -325,7 +325,23 @@ Do not add, remove, rename, abbreviate, or change any keys.
             }
         ]
     )
+except APITimeoutError:
+    return render_template(
+        "index.html",
+        error="The AI service took too long to respond. Please try again."
+    ), 504
 
+except APIConnectionError:
+    return render_template(
+        "index.html",
+        error="Couldn't connect to the AI service. Please try again."
+    ), 503
+
+except APIStatusError:
+    return render_template(
+        "index.html",
+        error="The AI service is temporarily unavailable. Please try again."
+    ), 502
     answer = response.choices[0].message.content.strip()
 
     # ---------------------------------------------------------
